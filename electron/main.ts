@@ -26,6 +26,7 @@ function createWindow() {
 let products: ReturnType<typeof openProducts> | undefined
 app.setName('Tillzeno')
 app.whenReady().then(() => {
+  if (process.platform === 'win32') app.setAppUserModelId('com.tillzeno.desktop')
   nativeTheme.themeSource = 'light'
   Menu.setApplicationMenu(null)
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))

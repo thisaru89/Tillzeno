@@ -1,67 +1,102 @@
-# Tillzeno
-**Simple retail. Seamless sales.**
+<div align="center">
+  <img src="public/logo.svg" alt="Tillzeno logo" width="92" />
+  <h1>Tillzeno</h1>
+  <p><strong>Simple retail. Seamless sales.</strong></p>
+  <p>Offline-first Windows point of sale for small retail businesses.</p>
+  <p>
+    <img src="https://img.shields.io/badge/version-1.0.0-2563EB" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Windows" />
+    <img src="https://img.shields.io/badge/storage-SQLite-003B57" alt="SQLite" />
+    <img src="https://img.shields.io/badge/language-TypeScript-3178C6" alt="TypeScript" />
+  </p>
+</div>
 
-Phase 5 of an offline Windows retail POS portfolio project. Product management, cash checkout, sales history, live dashboard, shop settings and database backup/restore are functional. No authentication or cloud services.
+## Overview
 
-## Requirements
-- Windows 10/11, Node.js 22 LTS (or compatible newer LTS), npm.
-- Internet for the initial dependency installation only; the built application uses local assets and does not need a server or internet connection.
+Tillzeno is a desktop POS portfolio project built to simplify everyday retail workflows without a cloud account or an internet connection. It manages inventory, cash sales, receipts, historical transactions and backups on the user's computer.
 
-## Run locally
-Open PowerShell or a terminal inside the extracted Tillzeno folder.
-```sh
-npm install
+## Features
+
+| Module | Capabilities |
+|---|---|
+| Dashboard | Today's sales, gross profit, completed transactions, product counts, low-stock alerts |
+| Products | Add, edit, delete, search, optional barcode, buying/selling prices, stock thresholds |
+| Point of Sale | Product/barcode search, cart, discounts, cash received and change, stock deduction, receipt printing |
+| Sales History | Date filters, revenue and gross profit, pagination, historical receipt viewing and reprinting |
+| Settings | Shop details, receipt branding, database backup/restore, storage location |
+
+All monetary values use Sri Lankan Rupees (LKR). Gross profit is revenue after discounts minus recorded product costs; operating expenses are excluded. Only cash payments are supported.
+
+## Installation (Windows)
+
+Download the Windows x64 installer from the [Releases page](https://github.com/thisaru89/Tillzeno/releases) once a release is available. Run the installer and follow the setup wizard. The installed app requires neither Node.js nor npm, and works offline. The installer is not code-signed; Windows may display a publisher warning. Verify the source of the installer before running it.
+
+## Run from source
+
+Requirements: Windows 10/11 x64, Node.js 22.12+ or compatible newer LTS, npm.
+
+```bash
+npm ci
+node node_modules/electron/install.js
 npm run dev
 ```
-This opens Electron and starts Vite locally for renderer hot reload. Restart development after editing Electron process files. Close the desktop window to stop the development processes.
 
-## Production
-```sh
-npm run typecheck
+The explicit Electron installation command downloads the runtime once, including on npm versions that restrict dependency installation scripts. Internet access is needed only for development dependency installation and packaging.
+
+### Production build and testing
+
+```bash
 npm run build
 npm start
-```
-The last command opens the standalone Electron window from local production files, without Vite. For future Windows installer packaging, run `npm run package:win` on Windows. Installer output goes to release/. Packaging is deferred to a later phase.
-
-## Structure
-- electron/main.ts — window lifecycle and restricted IPC handler.
-- electron/database.ts — SQLite schema, validation and product CRUD.
-- electron/product-types.ts — shared product types.
-- electron/preload.ts — narrow app-version and products bridge. No raw IPC or Node APIs exposed.
-- src/App.tsx — application shell, collapsible sidebar, module navigation.
-- src/pages/ — dashboard, product management and placeholder module screens.
-- src/components/navigation.ts — navigation definitions.
-- public/ — local SVG mark and Windows PNG/ICO icons.
-- scripts/dev.cjs — development process launcher.
-- dist/ and dist-electron/ — generated production output.
-- Inter font files are bundled by Vite from @fontsource/inter.
-
-## Security and future development
-Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version, validated product and checkout operations, and receipt printing. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales and product figures come from the local database.
-
-## Validation
-TypeScript checks (renderer and Electron), production Vite build and SQLite product CRUD/persistence smoke test were completed successfully. The Electron launch was attempted in the Linux build environment but could not initialize its graphical display. Verify the actual Windows window and navigation locally using the commands above. No Windows installer is included.
-
-## Phase 2 — Product management
-Add, edit, search, filter and delete products. Product codes are unique (case-insensitive); optional barcodes are unique and preserve leading zeroes. Prices are stored as integer cents, quantities as nonnegative integers. Products at or below the configured threshold are low stock. The database starts empty and persists in Electron's userData directory (typically %APPDATA%\Tillzeno on Windows). Uses Electron's built-in Node SQLite API, which is experimental in Node 22; no additional native package is required.
-On npm installations that block Electron's postinstall, run `node node_modules/electron/install.js` to install the Electron executable.
-After building, run the database smoke test on Windows CMD:
-```cmd
-set ELECTRON_RUN_AS_NODE=1
-node_modules\.bin\electron.cmd scripts\test-products.cjs
-set ELECTRON_RUN_AS_NODE=
+npm test
 ```
 
-## Phase 3 — Point of Sale
-Search products by name, code or barcode; scanners that type a barcode followed by Enter are supported. Add items, adjust quantities, enter an optional fixed LKR discount and cash received, then complete the sale. A receipt is displayed and can be sent to the Windows print dialog. Actual printer output and UI should be tested on Windows. Only cash is supported; no online payments.
-The main process validates checkout and recalculates totals from database prices using integer cents. Sale header, line-item snapshots and stock deduction commit atomically. An idempotency key prevents duplicate sales on repeated submission. Existing Phase 2 databases migrate automatically by creating sales tables if absent; product records stay intact. Historical names, codes, prices and costs are preserved even if products are later edited or deleted.
-After building, run `scripts/test-sales.cjs` the same way as the product smoke test. Sales History and the live dashboard are now available.
+The automated suites cover product CRUD, duplicate validation, sales calculation, atomic stock deductions, rollback, historical receipts, date filters, gross profit, backup/restore, and database migration. They use isolated temporary databases.
 
-## Phase 4 — Sales history and dashboard
-All figures come from the SQLite database. The dashboard shows today's completed cash sales, transaction count, product count, low stock count, gross profit and five most recent transactions. Sales History supports inclusive local-calendar date ranges (blank dates mean no bound), 50 records per page, and historical receipt viewing/printing. Gross profit is sale revenue after discounts less the recorded quantity × buying price for each line; it excludes operating expenses. Historical costs and receipts remain unchanged after product edits. Existing data is preserved; indexes are added automatically.
-After building, run `scripts/test-reports.cjs` using Electron's Node mode as above.
+### Create the Windows installer
 
-## Phase 5 — Settings and backup
-Shop name, optional address, and phone are saved locally and snapshotted on each new receipt. Older receipts retain Tillzeno branding. The Settings page shows the actual database path and app version.
-Backups are consistent SQLite snapshots (VACUUM INTO), include products, sales and shop details, and require a new filename to avoid accidental overwrite. Store copies on a separate disk. Restore accepts compatible Phase 5 Tillzeno backups, validates schema, integrity and sales consistency, asks for confirmation, and saves a safety backup in the userData/backups folder before replacing records transactionally. Invalid backups or failed copies leave live records unchanged. No restart is required. Earlier live databases migrate automatically; Phase 4 backup files without shop details are not accepted as restore sources.
-Test using `scripts/test-settings.cjs` in Electron Node mode after building. Windows file dialogs and actual printing need local verification.
+On Windows:
+
+```bash
+npm run package:win
+```
+
+The NSIS wizard produces `release/Tillzeno-Setup-1.0.0-x64.exe`, with desktop and Start Menu shortcuts. Packaging does not publish a release automatically.
+
+## Technology stack
+
+- Electron — main, preload and sandboxed desktop renderer
+- React, TypeScript, Vite and Tailwind CSS
+- Inter (bundled locally) and Lucide React
+- SQLite through Electron 45's bundled Node.js runtime
+- Electron Builder and NSIS
+
+## Architecture
+
+```text
+electron/
+  main.ts           Window lifecycle and validated IPC handlers
+  preload.ts        Narrow context bridge
+  database.ts       SQLite schema, migrations and business logic
+  *-types.ts        Shared data contracts
+src/
+  App.tsx           Desktop layout and navigation
+  components/       Shared receipt and presentation logic
+  pages/            Dashboard, POS, Products, Sales History, Settings
+public/             Local logo and app icons
+scripts/            Development launcher and database regression tests
+```
+
+The renderer has no Node integration and requests only narrowly scoped operations via the preload bridge. Checkout validates prices and stock in the main process; sales, item snapshots and stock changes commit in a single transaction. Monetary calculations use integer cents.
+
+## Local data and backups
+
+The SQLite database lives in Electron's userData directory. On Windows the actual path is shown in Settings (typically `%APPDATA%\\Tillzeno\\tillzeno.sqlite`). The installer does not intentionally delete app data during uninstall. Backups should be saved to a separate drive. Restore validates the selected compatible backup, creates a safety backup and replaces records transactionally. Previous receipt prices, costs and shop details are retained.
+
+## Scope and limitations
+
+Tillzeno is an internship portfolio project and prototype, not a certified commercial accounting system. There is no cloud sync, online payment processing, user management, returns/refunds workflow or tax reporting. Receipt output depends on the configured Windows printer. Test with sample data before relying on it for real retail operations.
+
+## Author
+
+**Thisaru Nayanajith Wijesinghe** — B.Tech Software Technology undergraduate, University of Vocational Technology.

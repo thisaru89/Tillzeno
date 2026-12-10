@@ -23,7 +23,7 @@ export default function App() {
       <div className="px-3 pt-4">{!collapsed && <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted">Workspace</p>}
         <nav aria-label="Main navigation" className="space-y-1">{navigation.map(({id,label,icon:Icon}) => <button key={id} onClick={() => setPage(id)} aria-current={page===id?'page':undefined} title={label} aria-label={label} className={`flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${page===id?'bg-accent text-primary':'text-slate-600 hover:bg-slate-50'} ${collapsed?'justify-center':''}`}><Icon size={19}/>{!collapsed && <span className="flex-1">{label}</span>}{!collapsed && page===id && <span className="h-5 w-1 rounded-full bg-primary"/>}</button>)}</nav>
       </div>
-      <div className="mt-auto border-t border-slate-100 p-4"><div className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"><Monitor size={19} className="shrink-0 text-muted"/>{!collapsed&&<div><p className="text-xs font-semibold">Local workspace</p><p className="mt-1 text-[10px] text-muted">Phase 5 · {version ? 'v'+version : 'Preview'}</p></div>}</div></div>
+      <div className="mt-auto border-t border-slate-100 p-4"><div className="flex items-center gap-3 rounded-lg bg-slate-50 p-3"><Monitor size={19} className="shrink-0 text-muted"/>{!collapsed&&<div><p className="text-xs font-semibold">Local workspace</p><p className="mt-1 text-[10px] text-muted">{version ? 'v'+version : 'Tillzeno'}</p></div>}</div></div>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-7">
@@ -31,7 +31,7 @@ export default function App() {
         <div className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600"><span className="h-2 w-2 rounded-full bg-blue-500"/>Local mode</div>
       </header>
       <main className="flex-1 overflow-auto p-5 lg:p-6">{page === 'dashboard' ? <Dashboard onViewSales={()=>setPage('sales')}/> : page === 'pos' ? <PointOfSale/> : page === 'products' ? <Products/> : page === 'sales' ? <SalesHistory/> : <Settings/>}</main>
-      <footer className="flex shrink-0 justify-between border-t border-slate-200 bg-white px-7 py-2.5 text-[11px] text-muted"><span>Tillzeno · Retail workspace</span><span>Phase 5 • Local cash sales</span></footer>
+      <footer className="flex shrink-0 justify-between border-t border-slate-200 bg-white px-7 py-2.5 text-[11px] text-muted"><span>Tillzeno · Retail workspace</span><span>Offline · Local cash sales</span></footer>
     </div>
     </div>
   </div>

@@ -1,8 +1,8 @@
 {
   "name": "tillzeno",
-  "version": "0.1.0",
-  "description": "Simple retail. Seamless sales.",
-  "author": "Tillzeno",
+  "version": "1.0.0",
+  "description": "Offline desktop point of sale for small retail shops.",
+  "author": "Thisaru Nayanajith Wijesinghe",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "build": "npm run typecheck && tsc -p tsconfig.electron.json && vite build",
     "start": "electron .",
-    "package:win": "npm run build && electron-builder --win"
+    "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "test": "npm run build && node scripts/test-all.cjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.6",
@@ -23,19 +24,38 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^39.0.0",
-    "electron-builder": "^26.0.0",
-    "tailwindcss": "^3.4.17",
-    "postcss": "^8.4.49",
     "autoprefixer": "^10.4.20",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
     "typescript": "~5.7.3",
     "vite": "^6.4.0"
   },
   "build": {
     "appId": "com.tillzeno.desktop",
     "productName": "Tillzeno",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "dist-electron/**/*", "package.json"],
-    "win": { "target": "nsis", "icon": "public/icon.ico" }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "public/icon.ico",
+      "artifactName": "Tillzeno-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tillzeno",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
