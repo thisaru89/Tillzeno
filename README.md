@@ -1,7 +1,7 @@
 # Tillzeno
 **Simple retail. Seamless sales.**
 
-Phase 4 of an offline Windows retail POS portfolio project. SQLite-backed product management, cash checkout, sales history and live dashboard are functional. No authentication or cloud services.
+Phase 5 of an offline Windows retail POS portfolio project. Product management, cash checkout, sales history, live dashboard, shop settings and database backup/restore are functional. No authentication or cloud services.
 
 ## Requirements
 - Windows 10/11, Node.js 22 LTS (or compatible newer LTS), npm.
@@ -60,3 +60,8 @@ After building, run `scripts/test-sales.cjs` the same way as the product smoke t
 ## Phase 4 — Sales history and dashboard
 All figures come from the SQLite database. The dashboard shows today's completed cash sales, transaction count, product count, low stock count, gross profit and five most recent transactions. Sales History supports inclusive local-calendar date ranges (blank dates mean no bound), 50 records per page, and historical receipt viewing/printing. Gross profit is sale revenue after discounts less the recorded quantity × buying price for each line; it excludes operating expenses. Historical costs and receipts remain unchanged after product edits. Existing data is preserved; indexes are added automatically.
 After building, run `scripts/test-reports.cjs` using Electron's Node mode as above.
+
+## Phase 5 — Settings and backup
+Shop name, optional address, and phone are saved locally and snapshotted on each new receipt. Older receipts retain Tillzeno branding. The Settings page shows the actual database path and app version.
+Backups are consistent SQLite snapshots (VACUUM INTO), include products, sales and shop details, and require a new filename to avoid accidental overwrite. Store copies on a separate disk. Restore accepts compatible Phase 5 Tillzeno backups, validates schema, integrity and sales consistency, asks for confirmation, and saves a safety backup in the userData/backups folder before replacing records transactionally. Invalid backups or failed copies leave live records unchanged. No restart is required. Earlier live databases migrate automatically; Phase 4 backup files without shop details are not accepted as restore sources.
+Test using `scripts/test-settings.cjs` in Electron Node mode after building. Windows file dialogs and actual printing need local verification.

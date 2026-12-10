@@ -1,3 +1,4 @@
+import type { ShopSettings } from './settings-types'
 export interface SaleInput {
   items: { productId: number; quantity: number; expectedPriceCents: number }[]
   discountCents: number
@@ -15,6 +16,7 @@ export interface SaleLine {
 export interface Receipt {
   id: number
   createdAt: string
+  shop: ShopSettings
   items: SaleLine[]
   subtotalCents: number
   discountCents: number

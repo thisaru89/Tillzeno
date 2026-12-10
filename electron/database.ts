@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
+import { existsSync } from 'node:fs'
+import type { ShopSettings } from './settings-types'
 import type { Product, ProductInput } from './product-types'
 import type { Receipt, SaleInput, SaleLine, SaleSummary, SalesFilter, SalesReport, DashboardData } from './sale-types'
 
@@ -26,6 +28,64 @@ export function openProducts(filename: string) {
     line_total_cents INTEGER NOT NULL, buying_price_cents INTEGER NOT NULL
   ) STRICT;`)
   db.exec('CREATE INDEX IF NOT EXISTS sales_created_at ON sales(created_at); CREATE INDEX IF NOT EXISTS sale_items_sale_id ON sale_items(sale_id)')
+  db.exec(`CREATE TABLE IF NOT EXISTS shop_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, address TEXT NOT NULL, phone TEXT NOT NULL
+  ) STRICT; INSERT OR IGNORE INTO shop_settings VALUES (1,'Tillzeno','','');`)
+  const saleColumns = db.prepare('PRAGMA table_info(sales)').all().map(row=>row.name)
+  for (const column of ['shop_name','shop_address','shop_phone']) {
+    if (!saleColumns.includes(column)) db.exec(`ALTER TABLE sales ADD COLUMN ${column} TEXT NOT NULL DEFAULT '${column==='shop_name'?'Tillzeno':''}'`)
+  }
+  function getSettings(): ShopSettings {
+    return {...db.prepare('SELECT name,address,phone FROM shop_settings WHERE id=1').get()} as unknown as ShopSettings
+  }
+  function saveSettings(input: unknown): ShopSettings {
+    if (!input || typeof input!=='object') throw new Error('Invalid shop details.')
+    const data=input as ShopSettings
+    const read=(value:unknown,max:number,required=false)=>{
+      if(typeof value!=='string'||value.trim().length>max||(required&&!value.trim())) throw new Error('Invalid shop details.')
+      return value.trim()
+    }
+    const settings={name:read(data.name,120,true),address:read(data.address,500),phone:read(data.phone,50)}
+    db.prepare('UPDATE shop_settings SET name=?,address=?,phone=? WHERE id=1').run(settings.name,settings.address,settings.phone)
+    return settings
+  }
+  function backup(destination: string) {
+    if (existsSync(destination)) throw new Error('Choose a new backup filename. Existing files are not overwritten.')
+    db.prepare('VACUUM INTO ?').run(destination)
+  }
+  // Attach the selected SQLite file and copy only known data, never its schema or triggers.
+  function restore(source: string) {
+    const tables: Record<string,string[]> = {
+      products:['id','name','code','barcode','buying_cents','selling_cents','stock','low_stock'],
+      sales:['id','request_id','created_at','subtotal_cents','discount_cents','total_cents','cash_cents','change_cents','shop_name','shop_address','shop_phone'],
+      sale_items:['id','sale_id','product_id','name','code','quantity','unit_price_cents','line_total_cents','buying_price_cents'],
+      shop_settings:['id','name','address','phone']
+    }
+    db.prepare('ATTACH DATABASE ? AS restore_source').run(source)
+    try {
+      if (db.prepare('PRAGMA restore_source.integrity_check').all().some(row=>Object.values(row)[0]!=='ok')) throw new Error('Backup integrity check failed.')
+      if (db.prepare('PRAGMA restore_source.foreign_key_check').all().length) throw new Error('Backup has invalid sale references.')
+      for (const [table,columns] of Object.entries(tables)) {
+        const schema=db.prepare('SELECT type FROM restore_source.sqlite_schema WHERE name=?').get(table)
+        const actual=db.prepare(`PRAGMA restore_source.table_info(${table})`).all().map(row=>row.name)
+        if(schema?.type!=='table'||columns.some(column=>!actual.includes(column)))throw new Error('This is not a compatible Tillzeno backup.')
+      }
+      if (db.prepare('SELECT COUNT(*) AS n FROM restore_source.shop_settings WHERE id=1').get()?.n!==1) throw new Error('Backup shop settings are missing.')
+      const invalidSales=db.prepare(`SELECT 1 FROM restore_source.sales s WHERE subtotal_cents<0 OR discount_cents<0 OR discount_cents>subtotal_cents OR total_cents<>subtotal_cents-discount_cents OR cash_cents<total_cents OR change_cents<>cash_cents-total_cents OR NOT EXISTS(SELECT 1 FROM restore_source.sale_items i WHERE i.sale_id=s.id) OR subtotal_cents<>(SELECT SUM(line_total_cents) FROM restore_source.sale_items i WHERE i.sale_id=s.id) LIMIT 1`).get()
+      const invalidLines=db.prepare(`SELECT 1 FROM restore_source.sale_items WHERE quantity<=0 OR unit_price_cents<0 OR buying_price_cents<0 OR line_total_cents<>unit_price_cents*quantity LIMIT 1`).get()
+      if(invalidSales||invalidLines)throw new Error('Backup contains invalid sales data.')
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        for (const table of ['sale_items','sales','products','shop_settings']) db.exec('DELETE FROM main.'+table)
+        for (const [table,columns] of Object.entries(tables)) {
+          const names=columns.join(',')
+          db.exec(`INSERT INTO main.${table} (${names}) SELECT ${names} FROM restore_source.${table}`)
+        }
+        if(db.prepare('PRAGMA main.foreign_key_check').all().length)throw new Error('Restored sales references are invalid.')
+        db.exec('COMMIT')
+      } catch(e) { db.exec('ROLLBACK');throw e }
+    } finally { db.exec('DETACH DATABASE restore_source') }
+  }
   const columns = 'id, name, code, COALESCE(barcode, \'\') AS barcode, buying_cents / 100.0 AS buyingPrice, selling_cents / 100.0 AS sellingPrice, stock, low_stock AS lowStock'
   const list = () => db.prepare('SELECT ' + columns + ' FROM products ORDER BY name COLLATE NOCASE, id').all() as unknown as Product[]
   function get(id: number) {
@@ -71,12 +131,13 @@ export function openProducts(filename: string) {
   function receipt(id: number): Receipt {
     const sale = db.prepare(`SELECT id, created_at AS createdAt, subtotal_cents AS subtotalCents,
       discount_cents AS discountCents, total_cents AS totalCents, cash_cents AS cashCents,
-      change_cents AS changeCents FROM sales WHERE id=?`).get(id) as unknown as Omit<Receipt,'items'>
+      change_cents AS changeCents, shop_name AS shopName, shop_address AS shopAddress, shop_phone AS shopPhone FROM sales WHERE id=?`).get(id) as unknown as Omit<Receipt,'items'|'shop'> & {shopName:string;shopAddress:string;shopPhone:string}
     if (!sale) throw new Error('Sale not found.')
     const items = db.prepare(`SELECT product_id AS productId, name, code, quantity,
       unit_price_cents AS unitPriceCents, line_total_cents AS lineTotalCents
       FROM sale_items WHERE sale_id=? ORDER BY id`).all(id) as unknown as SaleLine[]
-    return {...sale, items}
+    const {shopName,shopAddress,shopPhone,...details}=sale
+    return {...details, items, shop:{name:shopName,address:shopAddress,phone:shopPhone}}
   }
   function checkout(input: unknown): Receipt {
     if (!input || typeof input !== 'object') throw new Error('Invalid sale.')
@@ -106,7 +167,8 @@ export function openProducts(filename: string) {
       if (!cents(subtotal) || sale.discountCents > subtotal) throw new Error('Invalid discount or sale amount.')
       const total = subtotal - sale.discountCents
       if (sale.cashCents < total) throw new Error('Cash received is insufficient.')
-      const id = Number(db.prepare('INSERT INTO sales (request_id,created_at,subtotal_cents,discount_cents,total_cents,cash_cents,change_cents) VALUES (?,?,?,?,?,?,?)').run(sale.requestId,new Date().toISOString(),subtotal,sale.discountCents,total,sale.cashCents,sale.cashCents-total).lastInsertRowid)
+      const shop=getSettings()
+      const id = Number(db.prepare('INSERT INTO sales (request_id,created_at,subtotal_cents,discount_cents,total_cents,cash_cents,change_cents,shop_name,shop_address,shop_phone) VALUES (?,?,?,?,?,?,?,?,?,?)').run(sale.requestId,new Date().toISOString(),subtotal,sale.discountCents,total,sale.cashCents,sale.cashCents-total,shop.name,shop.address,shop.phone).lastInsertRowid)
       const addLine = db.prepare('INSERT INTO sale_items (sale_id,product_id,name,code,quantity,unit_price_cents,line_total_cents,buying_price_cents) VALUES (?,?,?,?,?,?,?,?)')
       const reduce = db.prepare('UPDATE products SET stock=stock-? WHERE id=? AND stock>=?')
       for (const line of lines) {
@@ -154,5 +216,5 @@ export function openProducts(filename: string) {
     const recent = db.prepare(summarySql+' GROUP BY s.id ORDER BY s.created_at DESC,s.id DESC LIMIT 5').all() as unknown as SaleSummary[]
     return {...inventory,date,todayTransactions:today.count,todaySalesCents:today.revenueCents,todayGrossProfitCents:today.grossProfitCents,recent}
   }
-  return { list, create, update, remove, checkout, report, getReceipt, dashboard, close: () => db.close() }
+  return { list, create, update, remove, checkout, report, getReceipt, dashboard, getSettings, saveSettings, backup, restore, close: () => db.close() }
 }
