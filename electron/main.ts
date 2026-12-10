@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, session, Menu, nativeTheme } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { openProducts } from './database'
 
 const dev = !app.isPackaged && process.argv.includes('--dev')
 const renderer = path.join(__dirname, '../dist/index.html')
@@ -20,6 +22,7 @@ function createWindow() {
   if (dev) void window.loadURL(allowedUrl)
   else void window.loadFile(renderer)
 }
+let products: ReturnType<typeof openProducts> | undefined
 app.setName('Tillzeno')
 app.whenReady().then(() => {
   nativeTheme.themeSource = 'light'
@@ -30,7 +33,30 @@ app.whenReady().then(() => {
     if (event.senderFrame?.url !== allowedUrl || event.senderFrame !== event.sender.mainFrame) throw new Error('Unauthorized IPC sender')
     return app.getVersion()
   })
+  const dataDir = app.getPath('userData')
+  mkdirSync(dataDir, { recursive: true })
+  const store = openProducts(path.join(dataDir, 'tillzeno.sqlite'))
+  products = store
+  const handlers = {
+    'products:list': () => store.list(),
+    'products:create': (input: unknown) => store.create(input),
+    'products:update': (id: unknown, input: unknown) => store.update(id, input),
+    'products:remove': (id: unknown) => store.remove(id)
+  }
+  for (const [channel, handler] of Object.entries(handlers)) {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (event.senderFrame?.url !== allowedUrl || event.senderFrame !== event.sender.mainFrame) throw new Error('Unauthorized IPC sender')
+      try {
+        return (handler as (...args: unknown[]) => unknown)(...args)
+      } catch (error) {
+        if (error instanceof Error && /UNIQUE constraint failed/.test(error.message)) throw new Error('Product code or barcode already exists.')
+        throw error
+      }
+    })
+  }
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+
+app.on('will-quit', () => products?.close())

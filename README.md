@@ -1,7 +1,7 @@
 # Tillzeno
 **Simple retail. Seamless sales.**
 
-Phase 1 of a beginner-friendly offline Windows retail POS portfolio project. This is a desktop application shell with mock dashboard data and four placeholder modules. There is no database, checkout, authentication, cloud service, or real transaction storage.
+Phase 2 of an offline Windows retail POS portfolio project. SQLite-backed product management is functional. Sales and transactions remain mock data; checkout, authentication and cloud services are not implemented.
 
 ## Requirements
 - Windows 10/11, Node.js 22 LTS (or compatible newer LTS), npm.
@@ -21,13 +21,15 @@ npm run typecheck
 npm run build
 npm start
 ```
-The last command opens the standalone Electron window from local production files, without Vite. For future Windows installer packaging, run `npm run package:win` on Windows. Installer output goes to release/. Packaging is not required in Phase 1.
+The last command opens the standalone Electron window from local production files, without Vite. For future Windows installer packaging, run `npm run package:win` on Windows. Installer output goes to release/. Packaging is deferred to a later phase.
 
 ## Structure
 - electron/main.ts — window lifecycle and restricted IPC handler.
-- electron/preload.ts — narrow app-version bridge. No raw IPC or Node APIs exposed.
+- electron/database.ts — SQLite schema, validation and product CRUD.
+- electron/product-types.ts — shared product types.
+- electron/preload.ts — narrow app-version and products bridge. No raw IPC or Node APIs exposed.
 - src/App.tsx — application shell, collapsible sidebar, module navigation.
-- src/pages/ — dashboard and deliberately unfinished module screens.
+- src/pages/ — dashboard, product management and placeholder module screens.
 - src/components/navigation.ts — navigation definitions.
 - public/ — local SVG mark and Windows PNG/ICO icons.
 - scripts/dev.cjs — development process launcher.
@@ -35,7 +37,17 @@ The last command opens the standalone Electron window from local production file
 - Inter font files are bundled by Vite from @fontsource/inter.
 
 ## Security and future development
-Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. The only IPC is a validated, read-only version request. Later, put SQLite in the Electron main process and store its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. All dashboard figures are fictional sample data.
+Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version and validated product operations. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales figures are fictional; product counts come from the database.
 
 ## Validation
-TypeScript checks (renderer and Electron) and the production Vite build were completed successfully. The Electron launch was attempted in the Linux build environment but could not initialize its graphical display. Verify the actual Windows window and navigation locally using the commands above. No Windows installer is included.
+TypeScript checks (renderer and Electron), production Vite build and SQLite product CRUD/persistence smoke test were completed successfully. The Electron launch was attempted in the Linux build environment but could not initialize its graphical display. Verify the actual Windows window and navigation locally using the commands above. No Windows installer is included.
+
+## Phase 2 — Product management
+Add, edit, search, filter and delete products. Product codes are unique (case-insensitive); optional barcodes are unique and preserve leading zeroes. Prices are stored as integer cents, quantities as nonnegative integers. Products at or below the configured threshold are low stock. The database starts empty and persists in Electron's userData directory (typically %APPDATA%\Tillzeno on Windows). Uses Electron's built-in Node SQLite API, which is experimental in Node 22; no additional native package is required.
+On npm installations that block Electron's postinstall, run `node node_modules/electron/install.js` to install the Electron executable.
+After building, run the database smoke test on Windows CMD:
+```cmd
+set ELECTRON_RUN_AS_NODE=1
+node_modules\.bin\electron.cmd scripts\test-products.cjs
+set ELECTRON_RUN_AS_NODE=
+```
