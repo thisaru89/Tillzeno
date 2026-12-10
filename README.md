@@ -27,6 +27,22 @@ Tillzeno is a desktop POS portfolio project built to simplify everyday retail wo
 
 All monetary values use Sri Lankan Rupees (LKR). Gross profit is revenue after discounts minus recorded product costs; operating expenses are excluded. Only cash payments are supported.
 
+## Application screenshots
+
+Actual Windows screenshots of Tillzeno v1.0.0 with test data. Personal shop details in the Settings screenshot are redacted.
+
+### Dashboard
+
+![Tillzeno dashboard with live sales, stock and gross profit](docs/screenshots/dashboard.webp)
+
+| Point of Sale | Products |
+|:---:|:---:|
+| ![POS checkout screen](docs/screenshots/point-of-sale.webp) | ![Product and inventory management](docs/screenshots/products.webp) |
+
+| Sales History | Settings |
+|:---:|:---:|
+| ![Sales history and gross profit reporting](docs/screenshots/sales-history.webp) | ![Shop settings and backup options](docs/screenshots/settings.webp) |
+
 ## Installation (Windows)
 
 Download the Windows x64 installer from the [Releases page](https://github.com/thisaru89/Tillzeno/releases) once a release is available. Run the installer and follow the setup wizard. The installed app requires neither Node.js nor npm, and works offline. The installer is not code-signed; Windows may display a publisher warning. Verify the source of the installer before running it.
