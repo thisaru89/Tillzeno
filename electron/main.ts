@@ -42,7 +42,10 @@ app.whenReady().then(() => {
     'products:create': (input: unknown) => store.create(input),
     'products:update': (id: unknown, input: unknown) => store.update(id, input),
     'products:remove': (id: unknown) => store.remove(id),
-    'sales:checkout': (input: unknown) => store.checkout(input)
+    'sales:checkout': (input: unknown) => store.checkout(input),
+    'sales:report': (input: unknown) => store.report(input),
+    'sales:receipt': (id: unknown) => store.getReceipt(id),
+    'sales:dashboard': () => store.dashboard()
   }
   for (const [channel, handler] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {

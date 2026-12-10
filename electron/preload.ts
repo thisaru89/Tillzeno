@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ProductApi, ProductInput } from './product-types'
-import type { SalesApi, SaleInput } from './sale-types'
+import type { SalesApi, SaleInput, SalesFilter } from './sale-types'
 const products: ProductApi = {
   list: () => ipcRenderer.invoke('products:list'),
   create: (input: ProductInput) => ipcRenderer.invoke('products:create', input),
@@ -9,7 +9,10 @@ const products: ProductApi = {
 }
 const sales: SalesApi = {
   checkout: (input: SaleInput) => ipcRenderer.invoke('sales:checkout', input),
-  printReceipt: () => ipcRenderer.invoke('sales:print')
+  printReceipt: () => ipcRenderer.invoke('sales:print'),
+  report: (filter: SalesFilter) => ipcRenderer.invoke('sales:report', filter),
+  getReceipt: (id: number) => ipcRenderer.invoke('sales:receipt', id),
+  dashboard: () => ipcRenderer.invoke('sales:dashboard')
 }
 contextBridge.exposeInMainWorld('tillzeno', {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),

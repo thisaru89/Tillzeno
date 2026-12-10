@@ -1,3 +1,4 @@
+import ReceiptDetails from '../components/ReceiptDetails'
 import { useEffect, useRef, useState } from 'react'
 import { Search, ShoppingCart, Minus, Plus, Trash2, Banknote, Printer, CheckCircle2, X } from 'lucide-react'
 import type { Product } from '../../electron/product-types'
@@ -72,7 +73,7 @@ export default function PointOfSale(){
   </div>
   {receipt&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4"><section role="dialog" aria-modal="true" aria-label="Sale receipt" className="max-h-[92vh] w-full max-w-md overflow-auto rounded-xl bg-white p-5 shadow-lg">
     <div className="mb-4 flex justify-between"><div className="flex items-center gap-2 font-semibold text-emerald-700"><CheckCircle2 size={20}/>Sale completed</div><button disabled={busy} aria-label="Close receipt" onClick={()=>{setReceipt(null);setPrintError('');search.current?.focus()}}><X size={20}/></button></div>
-    <div id="print-receipt" className="rounded-lg border border-slate-200 p-4 text-sm"><div className="mb-4 border-b border-dashed pb-3 text-center"><h2 className="text-xl font-bold">Tillzeno</h2><p>Cash sale · #{String(receipt.id).padStart(6,'0')}</p><p className="text-xs text-muted">{new Date(receipt.createdAt).toLocaleString('en-LK')}</p></div>{receipt.items.map(l=><div key={l.productId} className="mb-3"><p className="font-medium">{l.name}</p><div className="flex justify-between"><span>{l.quantity} × {money(l.unitPriceCents)}</span><span>{money(l.lineTotalCents)}</span></div></div>)}<div className="space-y-2 border-t border-dashed pt-3">{[['Subtotal',receipt.subtotalCents],['Discount',receipt.discountCents],['Total',receipt.totalCents],['Cash received',receipt.cashCents],['Change',receipt.changeCents]].map(([label,value])=><div key={label} className="flex justify-between"><span>{label}</span><strong>{money(Number(value))}</strong></div>)}</div><p className="mt-4 text-center text-xs">Thank you!</p></div>
+    <ReceiptDetails receipt={receipt}/>
     {printError&&<p role="alert" className="mt-3 text-xs text-red-700">{printError}</p>}
     <div className="mt-4 flex gap-3"><button disabled={busy} onClick={()=>void print()} className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 p-3 text-sm font-semibold"><Printer size={17}/>Print receipt</button><button disabled={busy} className={primary+' flex-1'} onClick={()=>{setReceipt(null);setPrintError('');search.current?.focus()}}>New sale</button></div>
   </section></div>}

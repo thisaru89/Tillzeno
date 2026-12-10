@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { Product, ProductInput } from './product-types'
-import type { Receipt, SaleInput, SaleLine } from './sale-types'
+import type { Receipt, SaleInput, SaleLine, SaleSummary, SalesFilter, SalesReport, DashboardData } from './sale-types'
 
 export function openProducts(filename: string) {
   const db = new DatabaseSync(filename)
@@ -25,6 +25,7 @@ export function openProducts(filename: string) {
     quantity INTEGER NOT NULL, unit_price_cents INTEGER NOT NULL,
     line_total_cents INTEGER NOT NULL, buying_price_cents INTEGER NOT NULL
   ) STRICT;`)
+  db.exec('CREATE INDEX IF NOT EXISTS sales_created_at ON sales(created_at); CREATE INDEX IF NOT EXISTS sale_items_sale_id ON sale_items(sale_id)')
   const columns = 'id, name, code, COALESCE(barcode, \'\') AS barcode, buying_cents / 100.0 AS buyingPrice, selling_cents / 100.0 AS sellingPrice, stock, low_stock AS lowStock'
   const list = () => db.prepare('SELECT ' + columns + ' FROM products ORDER BY name COLLATE NOCASE, id').all() as unknown as Product[]
   function get(id: number) {
@@ -71,6 +72,7 @@ export function openProducts(filename: string) {
     const sale = db.prepare(`SELECT id, created_at AS createdAt, subtotal_cents AS subtotalCents,
       discount_cents AS discountCents, total_cents AS totalCents, cash_cents AS cashCents,
       change_cents AS changeCents FROM sales WHERE id=?`).get(id) as unknown as Omit<Receipt,'items'>
+    if (!sale) throw new Error('Sale not found.')
     const items = db.prepare(`SELECT product_id AS productId, name, code, quantity,
       unit_price_cents AS unitPriceCents, line_total_cents AS lineTotalCents
       FROM sale_items WHERE sale_id=? ORDER BY id`).all(id) as unknown as SaleLine[]
@@ -116,5 +118,41 @@ export function openProducts(filename: string) {
       return result
     } catch (error) { db.exec('ROLLBACK'); throw error }
   }
-  return { list, create, update, remove, checkout, close: () => db.close() }
+  function localDate(date: Date) {
+    return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-')
+  }
+  function boundary(value: unknown, end = false) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Invalid date.')
+    const [year,month,day] = value.split('-').map(Number)
+    const date = new Date(year,month-1,day)
+    if (localDate(date) !== value) throw new Error('Invalid date.')
+    if (end) date.setDate(date.getDate()+1)
+    return date.toISOString()
+  }
+  const summarySql = `SELECT s.id,s.created_at AS createdAt,s.total_cents AS totalCents,
+      COALESCE(SUM(i.quantity),0) AS units,
+      s.total_cents-COALESCE(SUM(i.buying_price_cents*i.quantity),0) AS grossProfitCents
+      FROM sales s LEFT JOIN sale_items i ON i.sale_id=s.id`
+  function report(input: unknown): SalesReport {
+    if (!input || typeof input !== 'object') throw new Error('Invalid sales filter.')
+    const {from,to,page} = input as SalesFilter
+    if (typeof from !== 'string' || typeof to !== 'string' || !Number.isSafeInteger(page) || page < 1 || page > 1000000 || (from && to && from > to)) throw new Error('Invalid sales filter.')
+    const start = from ? boundary(from) : '0000-01-01'
+    const end = to ? boundary(to,true) : '9999-12-31'
+    const where = ' WHERE s.created_at >= ? AND s.created_at < ?'
+    const totals = db.prepare(`SELECT COUNT(*) AS count,COALESCE(SUM(totalCents),0) AS revenueCents,COALESCE(SUM(grossProfitCents),0) AS grossProfitCents FROM (${summarySql}${where} GROUP BY s.id)`).get(start,end) as unknown as Pick<SalesReport,'count'|'revenueCents'|'grossProfitCents'>
+    const pageSize = 50
+    const actualPage = Math.min(page,Math.max(1,Math.ceil(totals.count/pageSize)))
+    const rows = db.prepare(summarySql+where+' GROUP BY s.id ORDER BY s.created_at DESC,s.id DESC LIMIT ? OFFSET ?').all(start,end,pageSize,(actualPage-1)*pageSize) as unknown as SaleSummary[]
+    return {...totals,rows,page:actualPage,pageSize}
+  }
+  function getReceipt(id: unknown) { validId(id); return receipt(id) }
+  function dashboard(): DashboardData {
+    const date = localDate(new Date())
+    const today = report({from:date,to:date,page:1})
+    const inventory = db.prepare('SELECT COUNT(*) AS totalProducts,COALESCE(SUM(stock<=low_stock),0) AS lowStockProducts FROM products').get() as unknown as Pick<DashboardData,'totalProducts'|'lowStockProducts'>
+    const recent = db.prepare(summarySql+' GROUP BY s.id ORDER BY s.created_at DESC,s.id DESC LIMIT 5').all() as unknown as SaleSummary[]
+    return {...inventory,date,todayTransactions:today.count,todaySalesCents:today.revenueCents,todayGrossProfitCents:today.grossProfitCents,recent}
+  }
+  return { list, create, update, remove, checkout, report, getReceipt, dashboard, close: () => db.close() }
 }

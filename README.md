@@ -1,7 +1,7 @@
 # Tillzeno
 **Simple retail. Seamless sales.**
 
-Phase 3 of an offline Windows retail POS portfolio project. SQLite-backed product management and cash checkout are functional. The dashboard sales figures and history UI remain a preview until Phase 4. No authentication or cloud services.
+Phase 4 of an offline Windows retail POS portfolio project. SQLite-backed product management, cash checkout, sales history and live dashboard are functional. No authentication or cloud services.
 
 ## Requirements
 - Windows 10/11, Node.js 22 LTS (or compatible newer LTS), npm.
@@ -37,7 +37,7 @@ The last command opens the standalone Electron window from local production file
 - Inter font files are bundled by Vite from @fontsource/inter.
 
 ## Security and future development
-Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version, validated product and checkout operations, and receipt printing. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales figures are fictional until Phase 4; product counts are live and completed sales are saved locally.
+Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version, validated product and checkout operations, and receipt printing. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales and product figures come from the local database.
 
 ## Validation
 TypeScript checks (renderer and Electron), production Vite build and SQLite product CRUD/persistence smoke test were completed successfully. The Electron launch was attempted in the Linux build environment but could not initialize its graphical display. Verify the actual Windows window and navigation locally using the commands above. No Windows installer is included.
@@ -55,4 +55,8 @@ set ELECTRON_RUN_AS_NODE=
 ## Phase 3 — Point of Sale
 Search products by name, code or barcode; scanners that type a barcode followed by Enter are supported. Add items, adjust quantities, enter an optional fixed LKR discount and cash received, then complete the sale. A receipt is displayed and can be sent to the Windows print dialog. Actual printer output and UI should be tested on Windows. Only cash is supported; no online payments.
 The main process validates checkout and recalculates totals from database prices using integer cents. Sale header, line-item snapshots and stock deduction commit atomically. An idempotency key prevents duplicate sales on repeated submission. Existing Phase 2 databases migrate automatically by creating sales tables if absent; product records stay intact. Historical names, codes, prices and costs are preserved even if products are later edited or deleted.
-After building, run `scripts/test-sales.cjs` the same way as the product smoke test. Sales History and live sales dashboard are Phase 4.
+After building, run `scripts/test-sales.cjs` the same way as the product smoke test. Sales History and the live dashboard are now available.
+
+## Phase 4 — Sales history and dashboard
+All figures come from the SQLite database. The dashboard shows today's completed cash sales, transaction count, product count, low stock count, gross profit and five most recent transactions. Sales History supports inclusive local-calendar date ranges (blank dates mean no bound), 50 records per page, and historical receipt viewing/printing. Gross profit is sale revenue after discounts less the recorded quantity × buying price for each line; it excludes operating expenses. Historical costs and receipts remain unchanged after product edits. Existing data is preserved; indexes are added automatically.
+After building, run `scripts/test-reports.cjs` using Electron's Node mode as above.
