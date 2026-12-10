@@ -1,7 +1,7 @@
 # Tillzeno
 **Simple retail. Seamless sales.**
 
-Phase 2 of an offline Windows retail POS portfolio project. SQLite-backed product management is functional. Sales and transactions remain mock data; checkout, authentication and cloud services are not implemented.
+Phase 3 of an offline Windows retail POS portfolio project. SQLite-backed product management and cash checkout are functional. The dashboard sales figures and history UI remain a preview until Phase 4. No authentication or cloud services.
 
 ## Requirements
 - Windows 10/11, Node.js 22 LTS (or compatible newer LTS), npm.
@@ -37,7 +37,7 @@ The last command opens the standalone Electron window from local production file
 - Inter font files are bundled by Vite from @fontsource/inter.
 
 ## Security and future development
-Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version and validated product operations. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales figures are fictional; product counts come from the database.
+Context isolation, sandboxing and disabled Node integration protect the renderer. Navigation, popups and permission requests are denied. The production CSP allows only local scripts; development permits Vite refresh injection. IPC exposes the app version, validated product and checkout operations, and receipt printing. SQLite runs in the Electron main process and stores its database at `path.join(app.getPath('userData'), 'tillzeno.sqlite')`, not in the installation directory. Add only narrowly scoped, validated IPC methods for business operations. Dashboard sales figures are fictional until Phase 4; product counts are live and completed sales are saved locally.
 
 ## Validation
 TypeScript checks (renderer and Electron), production Vite build and SQLite product CRUD/persistence smoke test were completed successfully. The Electron launch was attempted in the Linux build environment but could not initialize its graphical display. Verify the actual Windows window and navigation locally using the commands above. No Windows installer is included.
@@ -51,3 +51,8 @@ set ELECTRON_RUN_AS_NODE=1
 node_modules\.bin\electron.cmd scripts\test-products.cjs
 set ELECTRON_RUN_AS_NODE=
 ```
+
+## Phase 3 — Point of Sale
+Search products by name, code or barcode; scanners that type a barcode followed by Enter are supported. Add items, adjust quantities, enter an optional fixed LKR discount and cash received, then complete the sale. A receipt is displayed and can be sent to the Windows print dialog. Actual printer output and UI should be tested on Windows. Only cash is supported; no online payments.
+The main process validates checkout and recalculates totals from database prices using integer cents. Sale header, line-item snapshots and stock deduction commit atomically. An idempotency key prevents duplicate sales on repeated submission. Existing Phase 2 databases migrate automatically by creating sales tables if absent; product records stay intact. Historical names, codes, prices and costs are preserved even if products are later edited or deleted.
+After building, run `scripts/test-sales.cjs` the same way as the product smoke test. Sales History and live sales dashboard are Phase 4.

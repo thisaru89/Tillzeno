@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { Product, ProductInput } from './product-types'
+import type { Receipt, SaleInput, SaleLine } from './sale-types'
 
 export function openProducts(filename: string) {
   const db = new DatabaseSync(filename)
@@ -13,6 +14,17 @@ export function openProducts(filename: string) {
     stock INTEGER NOT NULL CHECK(stock >= 0),
     low_stock INTEGER NOT NULL CHECK(low_stock >= 0)
   ) STRICT`)
+  db.exec(`CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+    subtotal_cents INTEGER NOT NULL, discount_cents INTEGER NOT NULL,
+    total_cents INTEGER NOT NULL, cash_cents INTEGER NOT NULL, change_cents INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS sale_items (
+    id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL REFERENCES sales(id),
+    product_id INTEGER NOT NULL, name TEXT NOT NULL, code TEXT NOT NULL,
+    quantity INTEGER NOT NULL, unit_price_cents INTEGER NOT NULL,
+    line_total_cents INTEGER NOT NULL, buying_price_cents INTEGER NOT NULL
+  ) STRICT;`)
   const columns = 'id, name, code, COALESCE(barcode, \'\') AS barcode, buying_cents / 100.0 AS buyingPrice, selling_cents / 100.0 AS sellingPrice, stock, low_stock AS lowStock'
   const list = () => db.prepare('SELECT ' + columns + ' FROM products ORDER BY name COLLATE NOCASE, id').all() as unknown as Product[]
   function get(id: number) {
@@ -55,5 +67,54 @@ export function openProducts(filename: string) {
     validId(id)
     if (!db.prepare('DELETE FROM products WHERE id=?').run(id).changes) throw new Error('Product not found.')
   }
-  return { list, create, update, remove, close: () => db.close() }
+  function receipt(id: number): Receipt {
+    const sale = db.prepare(`SELECT id, created_at AS createdAt, subtotal_cents AS subtotalCents,
+      discount_cents AS discountCents, total_cents AS totalCents, cash_cents AS cashCents,
+      change_cents AS changeCents FROM sales WHERE id=?`).get(id) as unknown as Omit<Receipt,'items'>
+    const items = db.prepare(`SELECT product_id AS productId, name, code, quantity,
+      unit_price_cents AS unitPriceCents, line_total_cents AS lineTotalCents
+      FROM sale_items WHERE sale_id=? ORDER BY id`).all(id) as unknown as SaleLine[]
+    return {...sale, items}
+  }
+  function checkout(input: unknown): Receipt {
+    if (!input || typeof input !== 'object') throw new Error('Invalid sale.')
+    const sale = input as SaleInput
+    const cents = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 999999999999
+    if (typeof sale.requestId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(sale.requestId)) throw new Error('Invalid sale request.')
+    if (!Array.isArray(sale.items) || !sale.items.length || sale.items.length > 500 || !cents(sale.discountCents) || !cents(sale.cashCents)) throw new Error('Invalid sale details.')
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const existing = db.prepare('SELECT id FROM sales WHERE request_id=?').get(sale.requestId)
+      if (existing) { const result = receipt(Number(existing.id)); db.exec('COMMIT'); return result }
+      const seen = new Set<number>()
+      const lines = sale.items.map(item => {
+        if (!item || typeof item !== 'object') throw new Error('Invalid cart item.')
+        validId(item.productId)
+        if (seen.has(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || !cents(item.expectedPriceCents)) throw new Error('Invalid cart quantity or price.')
+        seen.add(item.productId)
+        const product = get(item.productId)
+        if (product.stock < item.quantity) throw new Error('Insufficient stock for ' + product.name + '.')
+        const unitPriceCents = Math.round(product.sellingPrice * 100)
+        if (unitPriceCents !== item.expectedPriceCents) throw new Error('Price changed for ' + product.name + '. Refresh the cart.')
+        const lineTotalCents = unitPriceCents * item.quantity
+        if (!cents(lineTotalCents)) throw new Error('Sale amount is too large.')
+        return {product, quantity:item.quantity, unitPriceCents, lineTotalCents}
+      })
+      const subtotal = lines.reduce((sum,line)=>sum+line.lineTotalCents,0)
+      if (!cents(subtotal) || sale.discountCents > subtotal) throw new Error('Invalid discount or sale amount.')
+      const total = subtotal - sale.discountCents
+      if (sale.cashCents < total) throw new Error('Cash received is insufficient.')
+      const id = Number(db.prepare('INSERT INTO sales (request_id,created_at,subtotal_cents,discount_cents,total_cents,cash_cents,change_cents) VALUES (?,?,?,?,?,?,?)').run(sale.requestId,new Date().toISOString(),subtotal,sale.discountCents,total,sale.cashCents,sale.cashCents-total).lastInsertRowid)
+      const addLine = db.prepare('INSERT INTO sale_items (sale_id,product_id,name,code,quantity,unit_price_cents,line_total_cents,buying_price_cents) VALUES (?,?,?,?,?,?,?,?)')
+      const reduce = db.prepare('UPDATE products SET stock=stock-? WHERE id=? AND stock>=?')
+      for (const line of lines) {
+        if (!reduce.run(line.quantity,line.product.id,line.quantity).changes) throw new Error('Stock changed. Try again.')
+        addLine.run(id,line.product.id,line.product.name,line.product.code,line.quantity,line.unitPriceCents,line.lineTotalCents,Math.round(line.product.buyingPrice*100))
+      }
+      const result = receipt(id)
+      db.exec('COMMIT')
+      return result
+    } catch (error) { db.exec('ROLLBACK'); throw error }
+  }
+  return { list, create, update, remove, checkout, close: () => db.close() }
 }

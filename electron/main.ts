@@ -41,7 +41,8 @@ app.whenReady().then(() => {
     'products:list': () => store.list(),
     'products:create': (input: unknown) => store.create(input),
     'products:update': (id: unknown, input: unknown) => store.update(id, input),
-    'products:remove': (id: unknown) => store.remove(id)
+    'products:remove': (id: unknown) => store.remove(id),
+    'sales:checkout': (input: unknown) => store.checkout(input)
   }
   for (const [channel, handler] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
@@ -54,6 +55,15 @@ app.whenReady().then(() => {
       }
     })
   }
+  ipcMain.handle('sales:print', (event) => {
+    if (event.senderFrame?.url !== allowedUrl || event.senderFrame !== event.sender.mainFrame) throw new Error('Unauthorized IPC sender')
+    return new Promise<void>((resolve,reject) => {
+      event.sender.print({ silent:false, printBackground:false }, (success, reason) => {
+        if (success) resolve()
+        else reject(new Error(reason || 'Printing was cancelled.'))
+      })
+    })
+  })
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
